@@ -256,7 +256,153 @@ rootProject.name = "jantar-filosofos"
 
 ---
 
-### produtor e consumidor
+
+### 🏭 Produtor e Consumidor
+
+Implementação do problema clássico de concorrência **Produtor e Consumidor**, utilizando **Kotlin, Coroutines e Docker**.
+
+## 📌 Sobre o projeto
+
+O problema do Produtor e Consumidor envolve tarefas que compartilham um **buffer de tamanho limitado**:
+
+- **Produtores:** geram itens e os colocam no buffer.
+- **Consumidores:** retiram itens do buffer e os processam.
+
+O desafio é sincronizar o acesso para que:
+
+- o produtor não insira itens quando o buffer estiver **cheio**;
+- o consumidor não retire itens quando o buffer estiver **vazio**;
+- duas tarefas não alterem o buffer ao mesmo tempo (**condição de corrida**).
+
+## 🛠️ Tecnologias utilizadas
+
+- **Kotlin 1.9.23:** linguagem utilizada na implementação.
+- **Kotlin Coroutines 1.8.1:** execução concorrente utilizando corrotinas.
+- **Mutex e Semaphore:** exclusão mútua e controle de vagas e itens.
+- **Gradle 8.7:** gerenciamento de dependências e compilação.
+- **JDK 17:** ambiente de compilação e execução.
+- **Docker:** conteinerização da aplicação.
+
+## 📂 Estrutura do projeto
+
+```text
+produtor-consumidor/
+├── src/
+│   └── main/
+│       └── kotlin/
+│           └── Main.kt
+├── build.gradle.kts
+├── settings.gradle.kts
+└── Dockerfile
+```
+
+## ⚙️ Funcionamento do código
+
+### 1. Configurações iniciais
+
+```kotlin
+const val CAPACIDADE_BUFFER = 5
+const val QUANTIDADE_PRODUTORES = 3
+const val QUANTIDADE_CONSUMIDORES = 2
+const val ITENS_POR_PRODUTOR = 5
+const val FIM = -1
+```
+
+São 3 produtores, cada um gerando 5 itens (15 no total), 2 consumidores e um buffer com 5 posições. `FIM` é um valor especial que indica o encerramento.
+
+### 2. Recursos compartilhados e sincronização
+
+```kotlin
+val buffer = ArrayDeque<Int>()
+val mutex = Mutex()
+val vagas = Semaphore(permits = CAPACIDADE_BUFFER)
+val itens = Semaphore(permits = CAPACIDADE_BUFFER, acquiredPermits = CAPACIDADE_BUFFER)
+```
+
+- `buffer`: fila em que o primeiro item a entrar é o primeiro a sair (FIFO).
+- `mutex`: permite que apenas uma corrotina por vez altere o buffer.
+- `vagas`: conta as posições livres. Começa em 5.
+- `itens`: conta os itens disponíveis. Começa em 0.
+
+### 3. Inserção no buffer
+
+```kotlin
+vagas.acquire()
+mutex.withLock { buffer.addLast(item) }
+itens.release()
+```
+
+O produtor reserva uma vaga, insere o item com exclusão mútua e avisa que há um item disponível. Se o buffer estiver cheio, a corrotina é **suspensa** até surgir uma vaga.
+
+### 4. Retirada do buffer
+
+```kotlin
+itens.acquire()
+val item = mutex.withLock { buffer.removeFirst() }
+vagas.release()
+```
+
+O consumidor aguarda um item, retira-o com exclusão mútua e libera uma vaga. Se o buffer estiver vazio, a corrotina é suspensa até que algo seja produzido.
+
+A espera pelos semáforos acontece **fora** do mutex. Caso contrário, um produtor esperando vaga poderia segurar o mutex e impedir o consumidor de liberar espaço, causando **deadlock**.
+
+### 5. Encerramento
+
+```kotlin
+produtores.joinAll()
+repeat(QUANTIDADE_CONSUMIDORES) { inserir(FIM, "Principal") }
+```
+
+Depois que todos os produtores terminam, o programa insere um aviso `FIM` para cada consumidor. Como o buffer é FIFO, os avisos só são lidos depois de todos os itens.
+
+## 🐳 Executando com Docker
+
+O `Dockerfile` usa **Multi-stage Build**, separando a compilação da execução.
+
+Dentro da pasta `produtor-consumidor`, construa a imagem:
+
+```bash
+docker build -t produtor-consumidor .
+```
+
+Depois, execute o contêiner:
+
+```bash
+docker run --rm produtor-consumidor
+```
+
+A opção `--rm` remove o contêiner após o encerramento.
+
+## 🖥️ Exemplo de saída
+
+Trecho de uma execução (a ordem muda a cada vez, pois os tempos são aleatórios):
+
+```text
+Produtor 1 inseriu o item 103 [buffer: 5/5]
+Consumidor 1 terminou de consumir o item 101
+Consumidor 1 retirou o item 102 [buffer: 4/5]
+Produtor 1 inseriu o item 104 [buffer: 5/5]
+```
+
+Os produtores são mais rápidos que os consumidores, por isso o buffer chega a encher.
+
+## 🎯 Conceitos de concorrência aplicados
+
+| Conceito | Aplicação no projeto |
+|---|---|
+| Corrotinas | Execução concorrente de produtores e consumidores. |
+| Mutex | Acesso exclusivo ao buffer. |
+| Semáforos | Controle de vagas livres e itens disponíveis. |
+| Suspensão | Espera com o buffer cheio ou vazio. |
+| Buffer limitado | Comunicação entre quem produz e quem consome. |
+| Encerramento | Aviso `FIM` para cada consumidor. |
+
+## 📚 Referências
+
+- [Kotlin Coroutines](https://kotlinlang.org/docs/coroutines-overview.html)
+- [Kotlin Mutex](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.sync/-mutex/)
+- [Kotlin Semaphore](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.sync/-semaphore/)
+- [Docker Documentation](https://docs.docker.com/)
 
 ### Problema do Leitor e Escritor — Kotlin
 
