@@ -10,7 +10,251 @@
 ---
 ## Exemplo em Kotlin
 
-### jantar dos filósofos
+### 🍽️ Jantar dos Filósofos
+
+Implementação do problema clássico de concorrência **Jantar dos Filósofos**, utilizando Kotlin, Coroutines e Docker.
+
+#### 📌 Sobre o projeto
+
+O Jantar dos Filósofos é um problema clássico de programação concorrente que demonstra dificuldades relacionadas ao compartilhamento de recursos entre processos executados simultaneamente.
+
+O cenário consiste em cinco filósofos sentados ao redor de uma mesa circular, com um garfo entre cada par de filósofos.
+
+Cada filósofo alterna entre dois estados:
+
+- **Pensando:** não utiliza nenhum recurso.
+- **Comendo:** precisa adquirir os dois garfos adjacentes para conseguir comer.
+
+O desafio é controlar o acesso aos garfos para evitar problemas de concorrência, principalmente o *deadlock*.
+
+#### 🛠️ Tecnologias utilizadas
+
+- **Kotlin 1.9.23:** linguagem utilizada na implementação.
+- **Kotlin Coroutines 1.8.1:** execução concorrente utilizando corrotinas.
+- **Kotlin Mutex:** sincronização e controle de acesso aos garfos.
+- **Gradle 8.7:** gerenciamento de dependências e compilação.
+- **JDK 17:** ambiente de desenvolvimento e compilação.
+- **Docker:** conteinerização e execução da aplicação.
+
+#### 📂 Estrutura do projeto
+
+```text
+jantar-filosofos/
+├── src/
+│   └── main/
+│       └── kotlin/
+│           └── Main.kt
+├── build.gradle.kts
+├── settings.gradle.kts
+└── Dockerfile
+```
+
+#### ⚙️ Funcionamento do código
+
+##### 1. Configurações iniciais
+
+```kotlin
+const val QUANTIDADE_FILOSOFOS = 5
+const val RODADAS = 3
+
+val garfos = List(QUANTIDADE_FILOSOFOS) { Mutex() }
+```
+
+São definidas duas constantes:
+
+- `QUANTIDADE_FILOSOFOS`: quantidade de filósofos e garfos.
+- `RODADAS`: quantidade de vezes que cada filósofo realizará o ciclo de pensamento e alimentação.
+
+A lista `garfos` cria cinco objetos `Mutex`, cada um representando um garfo.
+
+O `Mutex` permite que apenas uma corrotina por vez utilize determinado garfo.
+
+##### 2. Pensar e comer
+
+```kotlin
+suspend fun pensar(id: Int) {
+    println("Filósofo $id está pensando...")
+    delay(Random.nextLong(500, 1500))
+}
+
+suspend fun comer(id: Int) {
+    println("Filósofo $id está comendo!")
+    delay(Random.nextLong(500, 1500))
+}
+```
+
+As funções `pensar()` e `comer()` simulam as atividades dos filósofos.
+
+A palavra-chave `suspend` indica que essas funções podem suspender a execução de uma corrotina sem bloquear a thread.
+
+A função `delay()` introduz um intervalo aleatório entre 500 e 1500 milissegundos, simulando o tempo gasto em cada atividade.
+
+##### 3. Aquisição dos garfos
+
+```kotlin
+suspend fun jantar(id: Int) {
+    val garfoEsquerdo = id
+    val garfoDireito = (id + 1) % QUANTIDADE_FILOSOFOS
+
+    val primeiro = minOf(garfoEsquerdo, garfoDireito)
+    val segundo = maxOf(garfoEsquerdo, garfoDireito)
+}
+```
+
+Cada filósofo possui dois garfos adjacentes:
+
+- `garfoEsquerdo`: identificador correspondente ao próprio filósofo.
+- `garfoDireito`: próximo garfo da mesa.
+
+O operador `%` (módulo) permite representar a organização circular da mesa. Assim, o último filósofo também consegue acessar o primeiro garfo.
+
+As funções `minOf()` e `maxOf()` estabelecem uma ordem de aquisição dos recursos.
+
+Todos os filósofos devem adquirir primeiro o garfo de menor identificador e depois o de maior identificador.
+
+Essa estratégia é fundamental para evitar o deadlock.
+
+##### 4. Sincronização com Mutex e withLock
+
+```kotlin
+garfos[primeiro].withLock {
+    println("Filósofo $id pegou o garfo $primeiro")
+
+    garfos[segundo].withLock {
+        println("Filósofo $id pegou o garfo $segundo")
+
+        comer(id)
+    }
+
+    println("Filósofo $id devolveu o garfo $segundo")
+}
+
+println("Filósofo $id devolveu o garfo $primeiro")
+```
+
+O método `withLock` controla a aquisição e liberação dos garfos.
+
+Seu funcionamento consiste em:
+
+1. Adquirir o bloqueio do primeiro garfo.
+2. Adquirir o bloqueio do segundo garfo.
+3. Executar a função `comer()`.
+4. Liberar o segundo garfo ao sair do bloco.
+5. Liberar o primeiro garfo ao sair do bloco.
+
+Caso um garfo esteja ocupado, a corrotina que tentar adquiri-lo será suspensa até que ele seja liberado.
+
+O `withLock` garante a liberação do recurso mesmo quando ocorre uma exceção ou cancelamento.
+
+##### 5. Prevenção de Deadlock
+
+O deadlock acontece quando duas ou mais tarefas ficam esperando indefinidamente por recursos que estão sendo utilizados umas pelas outras.
+
+No problema dos filósofos, isso poderia acontecer caso todos adquirissem um garfo e aguardassem pelo segundo simultaneamente.
+
+Para evitar esse cenário, o projeto utiliza uma estratégia de **ordenação global dos recursos**.
+
+Todos os filósofos seguem a mesma regra: adquirir primeiro o garfo de menor identificador e depois o de maior identificador.
+
+Essa estratégia elimina a possibilidade de espera circular, impedindo o deadlock.
+
+##### 6. Execução das corrotinas
+
+```kotlin
+fun main() = runBlocking {
+
+    println("Iniciando o jantar dos filósofos!")
+
+    coroutineScope {
+        repeat(QUANTIDADE_FILOSOFOS) { id ->
+            launch(Dispatchers.Default) {
+                jantar(id)
+            }
+        }
+    }
+
+    println("Todos os filósofos terminaram de jantar!")
+}
+```
+
+A função `main()` utiliza `runBlocking` para criar um escopo de corrotinas e aguardar sua conclusão.
+
+Dentro dela:
+
+- `coroutineScope`: cria um escopo estruturado que aguarda todas as corrotinas filhas.
+- `repeat()`: percorre a quantidade de filósofos.
+- `launch()`: inicia uma nova corrotina para cada filósofo.
+- `Dispatchers.Default`: utiliza um conjunto de threads para executar tarefas concorrentes.
+
+Cada filósofo executa sua própria função `jantar()`, realizando três rodadas de pensamento e alimentação.
+
+#### 🐳 Executando com Docker
+
+O projeto utiliza um Dockerfile com **Multi-stage Build**, separando o ambiente de compilação do ambiente de execução.
+
+##### Etapa 1: Construir a imagem
+
+Na raiz do projeto, execute:
+
+```bash
+docker build -t jantar-filosofos .
+```
+
+Esse comando:
+
+- Utiliza o Dockerfile para construir a imagem.
+- Prepara o ambiente Gradle e JDK 17.
+- Compila o projeto Kotlin.
+- Gera a distribuição executável da aplicação.
+- Prepara uma imagem final contendo somente o ambiente necessário para execução.
+
+##### Etapa 2: Executar o contêiner
+
+```bash
+docker run --rm jantar-filosofos
+```
+
+O comando inicia a aplicação dentro de um contêiner Docker.
+
+A opção `--rm` remove automaticamente o contêiner após o encerramento da execução.
+
+#### 📦 Configuração do Gradle
+
+O arquivo `build.gradle.kts` configura os plugins, as dependências e as ferramentas utilizadas no projeto.
+
+Principais configurações:
+
+- Plugin Kotlin JVM na versão 1.9.23.
+- Plugin Application para facilitar a execução e distribuição.
+- Dependência `kotlinx-coroutines-core` na versão 1.8.1.
+- JDK Toolchain 17.
+- Classe principal definida como `MainKt`.
+
+O arquivo `settings.gradle.kts` define o nome do projeto:
+
+```kotlin
+rootProject.name = "jantar-filosofos"
+```
+
+#### 🎯 Conceitos de concorrência aplicados
+
+| Conceito | Aplicação no projeto |
+|---|---|
+| Corrotinas | Execução concorrente dos filósofos. |
+| Mutex | Controle de acesso aos garfos. |
+| Suspensão | `delay()` e espera por recursos ocupados. |
+| Sincronização | Aquisição e liberação dos garfos. |
+| Deadlock | Prevenido pela ordenação dos recursos. |
+| Concorrência | Filósofos executando suas atividades simultaneamente. |
+
+#### 📚 Referências
+
+- [Kotlin Coroutines](https://kotlinlang.org/docs/coroutines-overview.html)
+- [Kotlin Mutex](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.sync/-mutex/)
+- [Gradle Documentation](https://docs.gradle.org/current/userguide/userguide.html)
+- [Docker Documentation](https://docs.docker.com/)
+
+---
 
 ### produtor e consumidor
 
