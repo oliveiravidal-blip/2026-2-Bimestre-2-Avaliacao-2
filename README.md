@@ -268,8 +268,241 @@ rootProject.name = "jantar-filosofos"
 
 ---
 
+#### 📖 Leitor e Escritor
 
-### 🏭 Produtor e Consumidor
+Implementação do problema clássico de concorrência Leitor e Escritor, utilizando Kotlin, Coroutines e Docker.
+
+#### 📌 Sobre o projeto
+
+O problema do Leitor e Escritor (Readers-Writers Problem) trata do controle de acesso simultâneo a um mesmo recurso compartilhado (como um banco de dados ou variável em memória) por dois tipos de tarefas concorrentes:
+
+    Leitores (Readers): apenas consultam os dados compartilhados, sem alterá-los.
+
+    Escritores (Writers): modificam o conteúdo do recurso compartilhado.
+
+O desafio é sincronizar o acesso para garantir que:
+
+    múltiplos leitores possam ler os dados simultaneamente;
+
+    apenas um escritor altere os dados por vez, com acesso exclusivo (sem leitores ou outros escritores ativos);
+
+    escritores que já estejam aguardando não sofram inanição (starvation) devido à chegada contínua de novos leitores.
+
+#### 🛠️ Tecnologias utilizadas
+
+    Kotlin 1.9.23: linguagem utilizada na implementação.
+
+    Kotlin Coroutines 1.8.1: execução concorrente utilizando corrotinas.
+
+    Kotlin Mutex: exclusão mútua e controle de acesso ao recurso compartilhado.
+
+    Gradle 8.7: gerenciamento de dependências e compilação.
+
+    JDK 17: ambiente de desenvolvimento e compilação.
+
+    Docker: conteinerização e execução da aplicação.
+
+#### 📂 Estrutura do Projeto
+
+```
+leitores-escritores/
+├── src/
+│   └── main/
+│       └── kotlin/
+│           └── Main.kt
+├── build.gradle.kts
+├── settings.gradle.kts
+└── Dockerfile
+```
+#### ⚙️ Funcionamento do código
+1. Recursos compartilhados e sincronização
+   
+```Kotlin
+   // Controla a entrada dos leitores e escritores
+val turnstile = Mutex()
+
+// Controla o acesso ao recurso compartilhado
+val roomEmpty = Mutex()
+
+// Protege o contador de leitores
+val readerMutex = Mutex()
+
+// Quantidade de leitores atualmente lendo
+var readers = 0
+
+// Recurso compartilhado
+var dados = 100
+
+São definidos três mecanismos de bloqueio `(Mutex)` e duas variáveis compartilhadas:
+
+    1. turnstile (catraca)`: controla a ordem de passagem de leitores e escritores, impedindo que novos leitores ultrapassem um escritor que já está na fila.
+
+    2. roomEmpty`: garante exclusividade de acesso à região crítica quando há um escritor ativo.
+
+    3. readerMutex: protege o contador readers contra condições de corrida quando vários leitores entram ou saem ao mesmo tempo.
+
+    4. readers: contabiliza quantos leitores estão acessando o recurso naquele instante.
+
+    5. dados: representa o estado compartilhado que será lido e atualizado.
+
+2. Controle de entrada e saída dos leitores
+
+```Kotlin
+    suspend fun leitor(id: Int) {
+    // Entrada na área de controle
+    turnstile.lock()
+
+    readerMutex.lock()
+    readers++
+
+    // O primeiro leitor bloqueia os escritores
+    if (readers == 1) {
+        roomEmpty.lock()
+    }
+
+    readerMutex.unlock()
+    turnstile.unlock()
+
+    // Região de leitura
+    println("Leitor $id está lendo: $dados")
+    delay(1000)
+    println("Leitor $id terminou de ler.")
+
+    // Saída da região de leitura
+    readerMutex.lock()
+    readers--
+
+    // O último leitor libera o recurso
+    if (readers == 0) {
+        roomEmpty.unlock()
+    }
+
+    readerMutex.unlock()
+}
+````
+
+A função leitor() coordena a leitura compartilhada em três etapas:
+
+    Protocolo de entrada: o leitor passa pela catraca (turnstile) e incrementa readers protegido por readerMutex. Se for o primeiro leitor (readers == 1), ele adquire roomEmpty, bloqueando a entrada de escritores. Em seguida, libera ambos os bloqueios para que outros leitores também possam entrar.
+
+    Região de leitura: fora de qualquer Mutex, o leitor consulta dados e suspende a corrotina por 1000 ms com delay(), permitindo que vários leitores executem essa etapa em paralelo.
+
+    Protocolo de saída: ao concluir a leitura, decrementa readers com exclusão mútua. Se for o último leitor (readers == 0), libera roomEmpty, permitindo que escritores aguardando assumam o recurso.
+
+    3. Acesso exclusivo dos escritores
+    
+```Kotlin
+    suspend fun escritor(id: Int) {
+    // Impede que novos leitores ultrapassem o escritor
+    turnstile.lock()
+
+    // Espera todos os leitores terminarem
+    roomEmpty.lock()
+
+    turnstile.unlock()
+
+    // Região de escrita
+    println("Escritor $id está escrevendo...")
+
+    dados += 10
+
+    delay(2000)
+
+    println("Escritor $id terminou. Novo valor: $dados")
+
+    // Libera o recurso compartilhado
+    roomEmpty.unlock()
+}
+```
+A função escritor() garante a integridade das alterações no recurso compartilhado:
+
+    Bloqueio de passagem: ao adquirir turnstile, o escritor fecha a catraca para novos leitores que chegarem depois dele.
+
+    Espera pela sala vazia: solicita roomEmpty.lock(), ficando suspenso até que todos os leitores que já estavam na sala terminem ou que outro escritor finalize seu trabalho. Após obter o acesso, libera turnstile.
+
+    Região de escrita e liberação: incrementa dados em 10, simula o tempo de escrita com delay(2000) e libera roomEmpty ao final.
+    
+    4. Execução das corrotinas
+```Kotlin
+fun main() = runBlocking {
+    val tarefas = mutableListOf<Job>()
+
+    // Criando leitores
+    repeat(3) { id ->
+        tarefas.add(
+            launch {
+                leitor(id + 1)
+            }
+        )
+    }
+
+    // Criando escritores
+    repeat(2) { id ->
+        tarefas.add(
+            launch {
+                escritor(id + 1)
+            }
+        )
+    }
+
+    // Espera todas as corrotinas terminarem
+    tarefas.forEach { it.join() }
+
+    println("Processamento finalizado!")
+}
+```
+
+A função main() utiliza runBlocking para coordenar o ciclo de vida das tarefas concorrentes:
+
+    repeat(3) e repeat(2): disparam 3 corrotinas de leitura e 2 de escrita.
+
+    launch: inicia cada corrotina de forma assíncrona e retorna um objeto Job.
+
+    tarefas.forEach { it.join() }: suspende a corrotina principal até que todos os leitores e escritores tenham concluído sua execução.
+
+🐳 Executando com Docker
+
+O Dockerfile utiliza Multi-stage Build, separando a etapa de compilação da imagem final de execução.
+
+Etapa 1: Construir a imagem
+
+Na raiz do projeto leitores-escritores, execute:
+```Bash
+
+docker build -t leitores-escritores .
+```
+
+Etapa 2: Executar o contêiner
+```Bash
+
+docker run --rm leitores-escritores
+```
+
+A opção --rm remove automaticamente o contêiner após o término da execução.
+
+
+🖥️ Exemplo de saída
+
+Trecho de uma execução (a ordem pode variar conforme o escalonamento das corrotinas):
+
+```
+Leitor 1 está lendo: 100
+Leitor 2 está lendo: 100
+Leitor 3 está lendo: 100
+Leitor 1 terminou de ler.
+Leitor 2 terminou de ler.
+Leitor 3 terminou de ler.
+Escritor 1 está escrevendo...
+Escritor 1 terminou. Novo valor: 110
+Escritor 2 está escrevendo...
+Escritor 2 terminou. Novo valor: 120
+Processamento finalizado!
+```
+
+Como o valor inicial de dados é 100 e cada um dos 2 escritores soma 10 de forma exclusiva, o resultado final é sempre 120, sem perda de atualizações.
+
+
+#### 🏭 Produtor e Consumidor
 
 Implementação do problema clássico de concorrência **Produtor e Consumidor**, utilizando **Kotlin, Coroutines e Docker**.
 
@@ -297,8 +530,7 @@ O desafio é sincronizar o acesso para que:
 
 ## 📂 Estrutura do projeto
 
-```text
-produtor-consumidor/
+```produtor-consumidor/
 ├── src/
 │   └── main/
 │       └── kotlin/
