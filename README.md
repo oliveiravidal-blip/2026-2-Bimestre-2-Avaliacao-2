@@ -5,9 +5,21 @@
 - **Público-alvo**: estudantes da disciplina de **Sistemas Operacionais** do curso de [TADS](https://diatinf.ifrn.edu.br/cursos/tecnologia-em-analise-e-desenvolvimento-de-sistemas/) na [DIATINF](https://diatinf.ifrn.edu.br/).
 - **Professor**: [L. A. Minora](https://github.com/leonardo-minora/).
 - **Objetivo geral**: implementar solução em tecnologias diferentes os problemas clássicos de concorrência (jantar dos filósofos, produtor e consumidor, leitor e escritor, bardeiro)
-👥​ O grupo de trabalho foi formado por: **Ana Leticia Vidal de Oliveira, Iago Vinícius Souza de Sales e Valentine Varela.**
+- 👥​ O grupo de trabalho foi formado por: **Ana Leticia Vidal de Oliveira, Iago Vinícius Souza de Sales e Valentine Varela.**
 
 ---
+
+## Introdução
+A programação concorrente é um dos pilares fundamentais da disciplina de Sistemas Operacionais, permitindo que múltiplos fluxos de execução compartilhem recursos computacionais de forma eficiente. Contudo, o acesso simultâneo a dados e dispositivos compartilhados introduz desafios críticos de sincronização, como condições de corrida (race conditions), impasses (deadlocks) e inanição (starvation).
+
+Este repositório reúne soluções práticas desenvolvidas em Kotlin para quatro problemas clássicos da literatura de computação concorrente: Jantar dos Filósofos, Produtor e Consumidor, Leitor e Escritor e Barbeiro Dorminhoco. Ao longo das implementações, são exploradas duas abordagens distintas e complementares no ecossistema Kotlin/JVM:
+
+    Concorrência estruturada e não bloqueante: utilizando Kotlin Coroutines (kotlinx.coroutines), primitivas de suspensão (Mutex e Semaphore) e conteinerização com Docker para garantir portabilidade e isolamento de ambiente.
+
+    Concorrência clássica baseada em threads do sistema operacional: utilizando a API kotlin.concurrent.thread integrada às primitivas tradicionais da JVM (ReentrantLock e java.util.concurrent.Semaphore).
+
+Por meio desses exemplos, busca-se demonstrar como diferentes mecanismos de exclusão mútua e sinalização asseguram a integridade dos dados e a coordenação segura entre tarefas concorrentes.
+
 ## Exemplo em Kotlin
 
 ### 🍽️ Jantar dos Filósofos
@@ -696,7 +708,7 @@ A implementação permite compreender como diferentes processos podem trabalhar 
 
 Além disso, demonstra como utilizar Kotlin Coroutines para desenvolver aplicações concorrentes sem precisar gerenciar threads manualmente.
 
-### bardeiro
+### Barbeiro Dorminhoco
 Acompanhar o Problema do Barbeiro Dorminhoco em Kotlin é uma excelente forma de visualizar como várias tarefas (threads) executam ao mesmo tempo sem corromper os dados compartilhados.
 
 Em Kotlin (rodando na JVM), utilizamos a função idiomática thread do pacote kotlin.concurrent para criar e iniciar threads do sistema operacional, a classe ReentrantLock com o bloco withLock (nosso mutex) e a classe Semaphore de java.util.concurrent (nosso semáforo) — sem precisar de bibliotecas externas.
@@ -836,4 +848,10 @@ Experimente mudar N_CADEIRAS = 1 ou diminuir o intervalo de chegada dos clientes
 
 
 ---
-## Equipes
+## Conclusão
+
+A implementação dos quatro problemas clássicos de concorrência em Kotlin permitiu consolidar, na prática, os conceitos teóricos de sincronização de processos, exclusão mútua e gerenciamento de recursos compartilhados estudados em Sistemas Operacionais.
+
+Cada cenário evidenciou estratégias específicas para evitar falhas de concorrência: a ordenação global de recursos no Jantar dos Filósofos eliminou a espera circular e preveniu deadlocks; a combinação de mutexes e semáforos contadores garantiu o controle seguro de capacidade tanto no buffer limitado do Produtor e Consumidor quanto na sala de espera do Barbeiro Dorminhoco; e o padrão de catraca (turnstile) no Leitor e Escritor equilibrou leituras simultâneas sem penalizar escritores com starvation.
+
+Além disso, o contraste entre threads tradicionais da JVM e Kotlin Coroutines demonstrou como a suspensão cooperativa (suspend e delay) reduz o custo de bloqueio de threads, mantendo a necessidade de disciplina rigorosa ao manipular estados compartilhados. Como resultado, o projeto oferece uma base sólida e reproduzível — potencializada pelo uso do Docker — para compreender e projetar sistemas concorrentes seguros e eficientes.
