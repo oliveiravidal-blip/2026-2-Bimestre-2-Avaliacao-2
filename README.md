@@ -941,6 +941,9 @@ A implementação permite compreender como diferentes processos podem trabalhar 
 Além disso, demonstra como utilizar Kotlin Coroutines para desenvolver aplicações concorrentes sem precisar gerenciar threads manualmente.
 
 ### Barbeiro Dorminhoco
+
+link: https://drive.google.com/file/d/1dQYyPma4EULDuGPcqg3tHRP05XWKJ2uc/view?usp=sharing
+
 Acompanhar o Problema do Barbeiro Dorminhoco em Kotlin é uma excelente forma de visualizar como várias tarefas (threads) executam ao mesmo tempo sem corromper os dados compartilhados.
 
 Em Kotlin (rodando na JVM), utilizamos a função idiomática thread do pacote kotlin.concurrent para criar e iniciar threads do sistema operacional, a classe ReentrantLock com o bloco withLock (nosso mutex) e a classe Semaphore de java.util.concurrent (nosso semáforo) — sem precisar de bibliotecas externas.
